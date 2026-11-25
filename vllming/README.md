@@ -46,6 +46,13 @@ LlamaForCausalLM(
 using nlohmann json (json for modern c+) 3.12.0
 Using ai generated build script for now
 
+### Embeddings:
+token embeddings: fixed vectors assigned to input tokens at the beginning of llm
+- not the same as contextual representations that evolve and are later produced 
+
+
+
+
 
 
 

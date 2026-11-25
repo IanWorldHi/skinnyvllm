@@ -16,7 +16,7 @@ using json = nlohmann::json;
 //constexpr size_t B_TO_MB = 1024ull * 1024;
 //constexpr size_t B_TO_GB = 1024ull * 1024 * 1024;
 constexpr int NUM_LAYERS = 16;
-
+//need a max size for prompt
 
 
 //hard coded for the model rn
@@ -34,6 +34,8 @@ struct Weights{
     __nv_bfloat16 *self_attn_v_proj[NUM_LAYERS];
     __nv_bfloat16 *norm;
 };
+
+
 
 
 //int loadWeightsSafetensors(int& addr){
@@ -58,7 +60,7 @@ int loadWeightsSafetensors(Weights* weights){
     uint64_t end_offset = 0;
     for(auto &[key, value]: header_json.items()){
         if(key == "__metadata__") continue;
-        tensor_map[key] = {value["data_offsets"].at(0).get<uint64_t>(), value["data_offsets"].at(1).get<uint64_t>()};
+        tensor_map.at(key) = {value["data_offsets"].at(0).get<uint64_t>(), value["data_offsets"].at(1).get<uint64_t>()};
         //fix to ()?
         if(end_offset < value["data_offsets"].at(1).get<uint64_t>()){
             end_offset = value["data_offsets"].at(1).get<uint64_t>();
@@ -91,10 +93,14 @@ int loadWeightsSafetensors(Weights* weights){
     return 0;
 }
 
-__global__ void embeddings(){
-    
+__global__ void embeddings(int *inputToks, __nv_bfloat16 *inputEmbeddings, __nv_bfloat16 *embeded_tokens){
+    inputEmbeddings[threadIdx.x+blockIdx.x*2048] = embeded_tokens[inputToks[blockIdx.x]*2048 + threadIdx.x];
 }
 
+
+//run calculation for max prompt len later
+constexpr int MAX_PROMPT_LEN = 1024;
+//embeddings are 2048 size
 
 int main(){
     Weights* weights = new Weights;
@@ -104,6 +110,22 @@ int main(){
         delete weights;
         return 1;
     }
+    //using pipe rn, can use popen() to run theh py script, or port the tokenizer or use file
+    std::vector<int> inputToks;
+    int token;
+    while(std::cin >> token){
+        inputToks.push_back(token);
+    }
+    if(inputToks.empty()){ std::cerr << "No input toks" << std::endl; return 1;}
+    int *gpuInputToks;
+    cudaMalloc(&gpuInputToks, MAX_PROMPT_LEN*sizeof(int));
+    cudaMemcpy(gpuInputToks, inputToks.data(), inputToks.size()*sizeof(int), cudaMemcpyHostToDevice);
+    
+    __nv_bfloat16 *inputEmbeddings;
+    cudaMalloc(&inputEmbeddings, MAX_PROMPT_LEN*sizeof(__nv_bfloat16)*2048);
+    //no need for dim3 eh?
+    embeddings<<<(int)inputToks.size(), 2048>>>(gpuInputToks, inputEmbeddings, weights->embeded_tokens);
+    
 
     cudaFree(weights->base);
     delete weights;

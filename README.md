@@ -85,6 +85,17 @@ MaxThreadsPerBlock: 1024
 
 
 
+<!-- 
+source .venv/bin/activate
+deactivate
+Definitly dont forget the syntax every time
+
+
+
+
+-->
+
+
 
 
 

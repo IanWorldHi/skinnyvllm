@@ -17,6 +17,7 @@ def main():
     ids = tokenizer.encode(args.text)
     ids2 = " ".join([str(i) for i in ids])
     print(ids2)
+#Example output (doesn't incldue the quotation marks): "128000 71472 374 420 1268 433 4375"
 
 
 if __name__ == "__main__":
