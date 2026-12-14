@@ -105,6 +105,30 @@ __global__ void embeddings(int *inputToks, __nv_bfloat16 *inputEmbeddings, __nv_
 constexpr int MAX_PROMPT_LEN = 1024;
 //embeddings are 2048 size
 
+//layernorm layer
+//sqrt(1/n * summation(i to n)ai squared)
+//parallel reduction (aka tree reduction), instead of each thread writing to global memory, use shared memory
+//instead of a temp variable use a temp vector each index is a temp var
+//wrong params
+__global__ void rmsNorm(int *inputToks, __nv_bfloat16 *inputEmbeddings){
+    int idx = threadIdx.x + blockIdx.x*2048;
+    //square
+    __shared__ float temp[1024];
+    temp[threadIdx.x] = (float)inputToks[threadIdx.x]*(float)inputToks[threadIdx.x]+(float)inputToks[threadIdx.x+1024]*(float)inputToks[threadIdx.x+1024];
+    __syncthreads();
+    for(int i = 0; i<1024; i*=2){
+        if(threadIdx.x%(2*i) == 0){
+            temp[threadIdx.x] += temp[threadIdx.x+i];
+        }
+        __syncthreads();
+    }
+    if(threadIdx.x == 0){
+        temp[0] = sqrtf(temp[0]/2048.0f);
+    }
+    __syncthreads();
+}
+
+
 int main(){
     Weights* weights = new Weights;
     //Weights weights{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
@@ -129,11 +153,11 @@ int main(){
     //no need for dim3 eh?
     embeddings<<<(int)inputToks.size(), 1024>>>(gpuInputToks, inputEmbeddings, weights->embeded_tokens);
     
+    rmsNorm<<<(int)inputToks.size(), 1024>>>(gpuInputToks, inputEmbeddings);
 
+    //cleanup
     cudaFree(weights->base);
-    delete weights;
-
-    
+    delete weights;    
 }
 
 
