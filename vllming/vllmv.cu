@@ -123,7 +123,8 @@ __global__ void rmsNorm(int *inputToks, __nv_bfloat16 *output, __nv_bfloat16 *no
         __syncthreads();
     }
     if(threadIdx.x == 0){
-        temp[0] = sqrtf(temp[0]/2048.0f);
+        temp[0] = sqrtf(temp[0]/2048.0f+1.0e-5);
+        //prevents NaN (not a number) in later divisions (model is also trained like that)
     }
     __syncthreads();
     output[idx] = (__nv_bfloat16)((float)inputToks[idx]/temp[0]*(float)normWeights[threadIdx.x]);
