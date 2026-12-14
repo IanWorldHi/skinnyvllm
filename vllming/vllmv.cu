@@ -93,8 +93,11 @@ int loadWeightsSafetensors(Weights* weights){
     return 0;
 }
 
+//max threads per block 1024
+//should prob label
 __global__ void embeddings(int *inputToks, __nv_bfloat16 *inputEmbeddings, __nv_bfloat16 *embeded_tokens){
     inputEmbeddings[threadIdx.x+blockIdx.x*2048] = embeded_tokens[inputToks[blockIdx.x]*2048 + threadIdx.x];
+    inputEmbeddings[threadIdx.x+blockIdx.x*2048+1024] = embeded_tokens[inputToks[blockIdx.x]*2048 + threadIdx.x + 1024];
 }
 
 
@@ -124,7 +127,7 @@ int main(){
     __nv_bfloat16 *inputEmbeddings;
     cudaMalloc(&inputEmbeddings, MAX_PROMPT_LEN*sizeof(__nv_bfloat16)*2048);
     //no need for dim3 eh?
-    embeddings<<<(int)inputToks.size(), 2048>>>(gpuInputToks, inputEmbeddings, weights->embeded_tokens);
+    embeddings<<<(int)inputToks.size(), 1024>>>(gpuInputToks, inputEmbeddings, weights->embeded_tokens);
     
 
     cudaFree(weights->base);
