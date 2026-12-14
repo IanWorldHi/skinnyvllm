@@ -110,7 +110,7 @@ constexpr int MAX_PROMPT_LEN = 1024;
 //parallel reduction (aka tree reduction), instead of each thread writing to global memory, use shared memory
 //instead of a temp variable use a temp vector each index is a temp var
 //wrong params
-__global__ void rmsNorm(int *inputToks, __nv_bfloat16 *inputEmbeddings){
+__global__ void rmsNorm(int *inputToks, __nv_bfloat16 *output, __nv_bfloat16 *normWeights){
     int idx = threadIdx.x + blockIdx.x*2048;
     //square
     __shared__ float temp[1024];
@@ -126,6 +126,8 @@ __global__ void rmsNorm(int *inputToks, __nv_bfloat16 *inputEmbeddings){
         temp[0] = sqrtf(temp[0]/2048.0f);
     }
     __syncthreads();
+    output[idx] = (__nv_bfloat16)((float)inputToks[idx]/temp[0]*(float)normWeights[threadIdx.x]);
+    output[idx+1024] = (__nv_bfloat16)((float)inputToks[idx+1024]/temp[0]*(float)normWeights[threadIdx.x+1024]);
 }
 
 
@@ -153,7 +155,9 @@ int main(){
     //no need for dim3 eh?
     embeddings<<<(int)inputToks.size(), 1024>>>(gpuInputToks, inputEmbeddings, weights->embeded_tokens);
     
-    rmsNorm<<<(int)inputToks.size(), 1024>>>(gpuInputToks, inputEmbeddings);
+    __nv_bfloat16 *normedEmbeddings;
+    cudaMalloc(&normedEmbeddings, MAX_PROMPT_LEN*sizeof(__nv_bfloat16)*2048);
+    rmsNorm<<<(int)inputToks.size(), 1024>>>(gpuInputToks, normedEmbeddings, weights->input_layernorm[0]);
 
     //cleanup
     cudaFree(weights->base);
