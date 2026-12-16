@@ -131,6 +131,10 @@ __global__ void rmsNorm(int *inputToks, __nv_bfloat16 *output, __nv_bfloat16 *no
     output[idx+1024] = (__nv_bfloat16)((float)inputToks[idx+1024]/temp[0]*(float)normWeights[threadIdx.x+1024]);
 }
 
+__global__ void rope(){
+    
+}
+
 
 int main(){
     Weights* weights = new Weights;
